@@ -93,11 +93,26 @@ const responseSchema: Schema = {
   required: ["overallScore", "riskLevel", "summary", "issues"],
 };
 
-export const analyzeImageWithGemini = async (file: File, customRules: string): Promise<AuditResult> => {
-  try {
-    const apiKey = process.env.API_KEY;
-    if (!apiKey) throw new Error("API Key not found");
+const getApiKey = (userProvidedKey?: string): string => {
+  if (userProvidedKey && userProvidedKey.trim() !== "") {
+    return userProvidedKey;
+  }
+  
+  // Fallback to environment variables
+  const envKey = process.env.API_KEY || 
+                 (import.meta as any).env?.VITE_API_KEY || 
+                 process.env.REACT_APP_API_KEY;
+                 
+  if (!envKey) {
+    throw new Error("API Key missing. Please provide a key in settings or configure environment variables.");
+  }
+  
+  return envKey;
+};
 
+export const analyzeImageWithGemini = async (file: File, customRules: string, userApiKey?: string): Promise<AuditResult> => {
+  try {
+    const apiKey = getApiKey(userApiKey);
     const ai = new GoogleGenAI({ apiKey });
     
     // Using gemini-2.5-flash for efficient multimodal analysis
@@ -142,11 +157,9 @@ export const analyzeImageWithGemini = async (file: File, customRules: string): P
   }
 };
 
-export const analyzeTextWithGemini = async (text: string, customRules: string): Promise<AuditResult> => {
+export const analyzeTextWithGemini = async (text: string, customRules: string, userApiKey?: string): Promise<AuditResult> => {
   try {
-    const apiKey = process.env.API_KEY;
-    if (!apiKey) throw new Error("API Key not found");
-
+    const apiKey = getApiKey(userApiKey);
     const ai = new GoogleGenAI({ apiKey });
     const modelId = "gemini-2.5-flash";
 

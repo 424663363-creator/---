@@ -1,18 +1,21 @@
+
 import React, { useState, useEffect } from 'react';
 import { AnalysisItem } from './types';
 import { analyzeImageWithGemini, analyzeTextWithGemini } from './services/geminiService';
 import { ImageUploader } from './components/ImageUploader';
 import { AuditResults } from './components/AuditResults';
 import { MOCK_LOADING_STEPS, AUDIT_RULES } from './constants';
-import { ShieldCheck, Loader2, FileText, AlertCircle, FileImage, CheckCircle2, XCircle, Settings, RotateCcw, X, Play, Cpu, Zap, Activity } from 'lucide-react';
+import { ShieldCheck, Loader2, FileText, AlertCircle, FileImage, CheckCircle2, XCircle, Settings, RotateCcw, X, Play, Cpu, Zap, Activity, Key, Eye, EyeOff } from 'lucide-react';
 
 const App: React.FC = () => {
   const [items, setItems] = useState<AnalysisItem[]>([]);
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
   const [inputMode, setInputMode] = useState<'image' | 'text'>('image');
   
-  // State for editable rules
+  // State for settings (Rules + API Key)
   const [customRules, setCustomRules] = useState<string>(AUDIT_RULES);
+  const [userApiKey, setUserApiKey] = useState<string>('');
+  const [showApiKey, setShowApiKey] = useState(false);
   const [isRulesModified, setIsRulesModified] = useState(false);
   const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
   
@@ -20,6 +23,18 @@ const App: React.FC = () => {
   const [textInput, setTextInput] = useState('');
   
   const [loadingStep, setLoadingStep] = useState(0);
+
+  // Load settings from localStorage on mount
+  useEffect(() => {
+    const storedKey = localStorage.getItem('zebra_api_key');
+    if (storedKey) setUserApiKey(storedKey);
+    
+    const storedRules = localStorage.getItem('zebra_audit_rules');
+    if (storedRules) {
+      setCustomRules(storedRules);
+      setIsRulesModified(storedRules !== AUDIT_RULES);
+    }
+  }, []);
 
   // Helper to generate IDs
   const generateId = () => Math.random().toString(36).substr(2, 9);
@@ -42,10 +57,11 @@ const App: React.FC = () => {
 
       try {
         let result;
+        // Pass userApiKey to the service functions
         if (pendingItem.type === 'image' && pendingItem.file) {
-           result = await analyzeImageWithGemini(pendingItem.file, customRules);
+           result = await analyzeImageWithGemini(pendingItem.file, customRules, userApiKey);
         } else if (pendingItem.type === 'text' && pendingItem.textContent) {
-           result = await analyzeTextWithGemini(pendingItem.textContent, customRules);
+           result = await analyzeTextWithGemini(pendingItem.textContent, customRules, userApiKey);
         } else {
            throw new Error("Invalid item data");
         }
@@ -61,7 +77,7 @@ const App: React.FC = () => {
     };
 
     processQueue();
-  }, [items, customRules]);
+  }, [items, customRules, userApiKey]);
 
   // Loading animation for active item
   const activeItem = items.find(i => i.id === activeItemId);
@@ -127,6 +143,12 @@ const App: React.FC = () => {
     setIsRulesModified(e.target.value !== AUDIT_RULES);
   };
 
+  const handleSaveSettings = () => {
+    localStorage.setItem('zebra_api_key', userApiKey);
+    localStorage.setItem('zebra_audit_rules', customRules);
+    setIsRulesModalOpen(false);
+  };
+
   const resetRules = () => {
     setCustomRules(AUDIT_RULES);
     setIsRulesModified(false);
@@ -174,50 +196,94 @@ const App: React.FC = () => {
           
           <button 
             onClick={() => setIsRulesModalOpen(true)}
-            className="group flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-slate-300 bg-slate-800/50 hover:bg-slate-800 hover:text-cyan-400 border border-slate-700 hover:border-cyan-500/50 rounded-lg transition-all"
+            className={`group flex items-center gap-2 px-3 py-1.5 text-sm font-medium transition-all border rounded-lg
+              ${(!userApiKey && !process.env.API_KEY) 
+                ? 'bg-red-500/10 text-red-400 border-red-500/50 hover:bg-red-500/20 animate-pulse' 
+                : 'bg-slate-800/50 text-slate-300 border-slate-700 hover:bg-slate-800 hover:text-cyan-400 hover:border-cyan-500/50'
+              }`}
           >
-            <Settings className="w-4 h-4 group-hover:rotate-90 transition-transform duration-500" />
-            <span>核心规则配置</span>
+            <Settings className={`w-4 h-4 transition-transform duration-500 ${isRulesModalOpen ? 'rotate-90' : 'group-hover:rotate-90'}`} />
+            <span>核心配置 & API</span>
             {isRulesModified && <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_5px_#22d3ee]"></span>}
           </button>
         </div>
       </nav>
 
-      {/* Rules Modal */}
+      {/* Settings Modal (API Key + Rules) */}
       {isRulesModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-fade-in">
           <div className="bg-slate-900 rounded-xl border border-slate-700 shadow-2xl w-full max-w-3xl h-[85vh] flex flex-col overflow-hidden animate-slide-up relative">
              <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-indigo-500 via-cyan-500 to-indigo-500 opacity-80"></div>
+            
+            {/* Header */}
             <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900">
               <h3 className="font-semibold text-slate-100 flex items-center gap-2">
                 <Settings className="w-5 h-5 text-cyan-500" />
-                系统指令集 (System Prompt)
+                系统配置 (System Config)
               </h3>
-              <div className="flex items-center gap-2">
-                {isRulesModified && (
-                  <button onClick={resetRules} className="text-xs flex items-center gap-1 text-slate-400 hover:text-cyan-400 px-3 py-1.5 rounded bg-slate-800 border border-slate-700 hover:border-cyan-500/50 transition-all">
-                    <RotateCcw className="w-3.5 h-3.5" /> 重置默认
-                  </button>
-                )}
-                <button onClick={() => setIsRulesModalOpen(false)} className="text-slate-400 hover:text-white p-1 hover:bg-slate-800 rounded-lg transition-colors">
-                  <X className="w-5 h-5" />
-                </button>
+              <button onClick={() => setIsRulesModalOpen(false)} className="text-slate-400 hover:text-white p-1 hover:bg-slate-800 rounded-lg transition-colors">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-6 bg-[#0B1120]">
+              
+              {/* API Key Section */}
+              <div className="bg-slate-800/30 border border-slate-700/50 rounded-lg p-5">
+                 <label className="text-xs font-bold text-cyan-500 uppercase tracking-widest flex items-center gap-2 mb-3">
+                   <Key className="w-4 h-4" /> Gemini API Access Token
+                 </label>
+                 <div className="relative">
+                   <input 
+                      type={showApiKey ? "text" : "password"}
+                      value={userApiKey}
+                      onChange={(e) => setUserApiKey(e.target.value)}
+                      placeholder="Paste your Google Gemini API Key here (starts with AIza...)"
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-4 py-3 text-sm text-slate-200 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/50 transition-all placeholder:text-slate-600 font-mono"
+                   />
+                   <button 
+                    onClick={() => setShowApiKey(!showApiKey)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+                   >
+                     {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                   </button>
+                 </div>
+                 <p className="text-[10px] text-slate-500 mt-2">
+                   * Leave blank to use default system key (if configured). Key is stored locally in your browser.
+                 </p>
               </div>
+
+              {/* Rules Section */}
+              <div className="flex flex-col h-[400px]">
+                <div className="flex items-center justify-between mb-2">
+                   <label className="text-xs font-bold text-cyan-500 uppercase tracking-widest flex items-center gap-2">
+                     <FileText className="w-4 h-4" /> 系统指令集 (System Prompt)
+                   </label>
+                   {isRulesModified && (
+                    <button onClick={resetRules} className="text-xs flex items-center gap-1 text-slate-400 hover:text-cyan-400 px-3 py-1 rounded bg-slate-800 border border-slate-700 hover:border-cyan-500/50 transition-all">
+                      <RotateCcw className="w-3 h-3" /> 重置默认
+                    </button>
+                   )}
+                </div>
+                <div className="flex-1 bg-slate-950 border border-slate-700 rounded-lg overflow-hidden focus-within:border-cyan-500/50 transition-colors">
+                  <textarea
+                    value={customRules}
+                    onChange={handleRuleChange}
+                    className="w-full h-full p-4 resize-none focus:outline-none text-sm text-slate-300 font-mono leading-relaxed bg-transparent custom-scrollbar selection:bg-cyan-900 selection:text-cyan-100"
+                    placeholder="在此处输入详细的审核规则..."
+                  />
+                </div>
+              </div>
+
             </div>
-            <div className="flex-1 p-0 relative bg-[#0B1120]">
-              <textarea
-                value={customRules}
-                onChange={handleRuleChange}
-                className="w-full h-full p-6 resize-none focus:outline-none text-sm text-slate-300 font-mono leading-relaxed bg-transparent custom-scrollbar selection:bg-cyan-900 selection:text-cyan-100"
-                placeholder="在此处输入详细的审核规则..."
-              />
-            </div>
+
+            {/* Footer */}
             <div className="p-4 border-t border-slate-800 bg-slate-900 flex justify-end">
               <button 
-                onClick={() => setIsRulesModalOpen(false)}
-                className="px-6 py-2 bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-bold tracking-wide rounded-lg transition-colors shadow-[0_0_15px_rgba(6,182,212,0.3)] hover:shadow-[0_0_20px_rgba(6,182,212,0.5)]"
+                onClick={handleSaveSettings}
+                className="px-6 py-2 bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-bold tracking-wide rounded-lg transition-colors shadow-[0_0_15px_rgba(6,182,212,0.3)] hover:shadow-[0_0_20px_rgba(6,182,212,0.5)] flex items-center gap-2"
               >
-                保存并生效
+                保存配置 (SAVE CONFIG)
               </button>
             </div>
           </div>
