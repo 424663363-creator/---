@@ -1,0 +1,5 @@
+{
+  "name": "Copy of 斑马AI学智能内容审查",
+  "description": "An intelligent image moderation system for online education content. It analyzes illustrations against strict compliance rules regarding character appearance, cultural sensitivity, and educational values.",
+  "requestFramePermissions": []
+}
